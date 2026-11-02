@@ -33,6 +33,13 @@ repository does not run collectors or store datasets; this repository does.
 - **Tiers:** `hotels/segments.py` turns a run into Economy / Standard / Premium hotels for
   given dates, using only hotels bookable on every night.
 
+## Status
+
+The nightly schedule is **paused** (2026-11-03): one complete snapshot is enough for the
+pilot. The 2026-10-30 cycle covers all eight regions for 1-28 November. To refresh, run
+**hotel-collect** by hand once per night until the cycle is complete (about 3-4 nights at
+150 queries each), or re-enable the `schedule:` block in the workflow.
+
 ## Setup
 
 1. Create a private repository for the data (e.g. `hotel-data`) with a README.

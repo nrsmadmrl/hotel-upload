@@ -15,10 +15,13 @@ name: hotel-collect
 #   HOTEL_DATA_TOKEN       secret    fine-grained token: that repository only, Contents read/write
 #   COLLECTION_ENABLED     variable  "true" lets the schedule run (manual runs always work)
 on:
-  schedule:
-    # 21:17 UTC = 00:17 in Turkey, every night; finished long before the flight collector's
-    # first daily slot (09:17 Turkey time).
-    - cron: "17 21 * * *"
+  # Nightly schedule paused on 2026-11-03: the team needs one snapshot per region, and the
+  # 2026-10-30 cycle (1-28 November) is complete. To refresh (e.g. before a demo), run the
+  # workflow by hand a few nights in a row, or remove the comment marks below.
+  # schedule:
+  #   # 21:17 UTC = 00:17 in Turkey, every night; finished long before the flight
+  #   # collector's first daily slot (09:17 Turkey time).
+  #   - cron: "17 21 * * *"
   workflow_dispatch:
     inputs:
       region:
