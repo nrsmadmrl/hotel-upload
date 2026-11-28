@@ -1,6 +1,6 @@
 """obilet hotel check-in and check-out times (Rotelio N12, #56).
 
-A hotel's detail page loads /json/otel/getproductinfo/<hotel id>, whose data.hotelRules
+A hotel's detail page POSTs {} to /json/otel/getproductinfo/<hotel id>, whose data.hotelRules
 holds checkInTime and checkOutTime ("14:00"). These are hotel facts, not prices, so one
 reading per hotel is enough. This reads them for every hotel seen with a price in any
 collected cycle (the hotels Rotelio imports), from one open obilet page like the detail page does, and keeps them in
@@ -35,7 +35,8 @@ BLOCK_STATUS = (401, 403, 429)
 GET_JS = """async (path) => {
   const t0 = performance.now();
   try {
-    const r = await fetch(path, {credentials: "include", headers: {"x-correlation-id": ""}});
+    const r = await fetch(path, {method: "POST", credentials: "include",
+      headers: {"content-type": "application/json", "x-correlation-id": ""}, body: "{}"});
     return {status: r.status, ms: performance.now() - t0, text: await r.text()};
   } catch (e) {
     return {status: null, ms: performance.now() - t0, text: String(e)};
