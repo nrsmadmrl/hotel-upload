@@ -25,9 +25,14 @@ SELECT ?item ?itemLabel ?coord ?image WHERE {
 
 
 def get(url):
-    time.sleep(0.5)
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-        return json.loads(r.read())
+    for attempt in range(4):
+        time.sleep(0.5 + 5 * attempt)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+                return json.loads(r.read())
+        except (OSError, ValueError) as error:
+            print("retry", attempt + 1, type(error).__name__, error)
+    return {}
 
 
 def norm(text):
@@ -43,7 +48,7 @@ def metres(a, b):
 
 def main(out):
     restaurants = json.load(open("tools/restaurants.json", encoding="utf-8"))
-    rows = get("https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(SPARQL))["results"]["bindings"]
+    rows = get("https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(SPARQL)).get("results", {}).get("bindings", [])
     print("wikidata eating places with images:", len(rows))
     stop = {"restaurant", "restoran", "restorani", "lokantasi", "lokanta", "cafe", "kafe", "ve", "the"}
     matches = []
@@ -78,7 +83,9 @@ def main(out):
         title = "File:" + urllib.parse.unquote(m["image"].rsplit("/", 1)[-1])
         info = get("https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo"
                    "&iiprop=url|extmetadata&iiurlwidth=960&titles=" + urllib.parse.quote(title))
-        page = next(iter(info["query"]["pages"].values()))
+        page = next(iter(info.get("query", {}).get("pages", {}).values()), {})
+        if not page.get("imageinfo"):
+            continue
         ii = page["imageinfo"][0]
         meta = ii.get("extmetadata", {})
         pick = lambda k: re.sub("<[^>]+>", "", (meta.get(k) or {}).get("value", "")).strip()
