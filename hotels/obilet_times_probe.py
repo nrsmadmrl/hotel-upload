@@ -99,16 +99,33 @@ def probe_detail(page, url):
         page.remove_listener("response", on_response)
 
 
-def detail_links(page, limit):
+def detail_links(page, ids, limit):
+    """Links on the results page that name one of the listed hotels' IDs, plus a sample of
+    hotel-looking links so the URL shape is visible even when none match."""
     hrefs = page.evaluate(
         "() => [...document.querySelectorAll('a[href]')].map(a => a.href)"
-        ".filter(h => /obilet\\.com\\/otel(ler)?\\//.test(h) && !/\\/oteller\\/[^/]+\\/\\d{8}-\\d{8}\\/\\d+ad/.test(h))"
     ) or []
-    unique = []
-    for href in hrefs:
-        if href not in unique:
-            unique.append(href)
-    return unique[:limit]
+    unique = list(dict.fromkeys(hrefs))
+    matched = [h for h in unique if any(re.search(rf"(?<!\d){i}(?!\d)", h) for i in ids)]
+    sample = [h for h in unique if "/otel" in h][:25]
+    return matched[:limit], sample
+
+
+def card_targets(page, limit):
+    """When cards are not links: open the first cards by clicking and note where they go."""
+    found = []
+    cards = page.locator("[class*=hotel-item], [class*=HotelItem], [class*=hotel-card], [data-id]")
+    for index in range(min(cards.count(), limit)):
+        try:
+            with page.context.expect_page(timeout=8000) as opened:
+                cards.nth(index).click(timeout=5000)
+            new = opened.value
+            new.wait_for_load_state("domcontentloaded", timeout=30000)
+            found.append(new.url)
+            new.close()
+        except Exception as error:
+            found.append(f"no new tab: {type(error).__name__}; page now {page.url}")
+    return found
 
 
 def main(argv=None):
@@ -158,8 +175,20 @@ def main(argv=None):
                     elif isinstance(node, list):
                         stack.extend(node)
                 entry["hotel_object_keys"] = sorted(sample.keys()) if sample else None
-            page.wait_for_timeout(3000)
-            entry["detail_links"] = detail_links(page, args.hotels)
+            ids = []
+            for item in (data or {}).get("data", {}).get("searchHotel", []) if isinstance(data, dict) else []:
+                hotel_id = (item.get("hotel") or item).get("id") if isinstance(item, dict) else None
+                if hotel_id:
+                    ids.append(str(hotel_id))
+            entry["listed_ids"] = ids[:10]
+            page.wait_for_timeout(4000)
+            links, sample_links = detail_links(page, ids, args.hotels)
+            entry["detail_links"] = links
+            entry["sample_hotel_links"] = sample_links
+            if not links:
+                entry["card_targets"] = card_targets(page, args.hotels)
+                links = [u for u in entry["card_targets"] if u.startswith("http")]
+                entry["detail_links"] = links
             entry["details"] = []
             for url in entry["detail_links"]:
                 time.sleep(GAP_SECONDS)
