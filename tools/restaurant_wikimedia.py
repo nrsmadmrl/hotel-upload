@@ -25,7 +25,7 @@ SELECT ?item ?itemLabel ?coord ?image WHERE {
 
 
 def get(url):
-    time.sleep(1)
+    time.sleep(0.5)
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
         return json.loads(r.read())
 
@@ -56,6 +56,23 @@ def main(out):
             if d <= 150 and words & (set(norm(r["name"])) - stop):
                 matches.append({"place_id": r["place_id"], "name": r["name"], "wikidata": row["item"]["value"],
                                 "label": label, "metres": round(d), "image": row["image"]["value"]})
+    print("wikidata matches:", len(matches))
+    seen = {m["place_id"] for m in matches}
+    for r in restaurants:
+        if r["place_id"] in seen:
+            continue
+        words = {w for w in norm(r["name"]) if len(w) > 2} - stop
+        if not words:
+            continue
+        found = get("https://commons.wikimedia.org/w/api.php?action=query&format=json&list=geosearch"
+                    f"&gscoord={r['latitude']}|{r['longitude']}&gsradius=100&gsnamespace=6&gslimit=50")
+        for g in found.get("query", {}).get("geosearch", []):
+            title_words = set(norm(g["title"][5:].rsplit(".", 1)[0]))
+            if len(words & title_words) >= min(2, len(words)):
+                matches.append({"place_id": r["place_id"], "name": r["name"], "wikidata": None,
+                                "label": g["title"], "metres": round(g["dist"]),
+                                "image": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(g["title"])})
+                break
     print("matches:", len(matches))
     for m in matches:
         title = "File:" + urllib.parse.unquote(m["image"].rsplit("/", 1)[-1])
