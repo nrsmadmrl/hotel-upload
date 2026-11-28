@@ -79,6 +79,12 @@ def probe_detail(page, url):
         if "json" not in (resp.headers.get("content-type") or "") or len(calls) >= 40:
             return
         entry = dict(url=resp.url.split("?")[0][:200], status=resp.status)
+        if "getproductinfo" in resp.url:
+            req = resp.request
+            entry["request"] = dict(full_url=resp.url[:400], method=req.method,
+                                    headers={k: v for k, v in req.headers.items()
+                                             if k.lower() not in ("cookie", "authorization")},
+                                    post_data=(req.post_data or "")[:400])
         try:
             data = resp.json()
             entry["keys"] = sorted(data.keys())[:60] if isinstance(data, dict) else type(data).__name__
