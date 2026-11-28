@@ -1,0 +1,64 @@
+name: hotel-rules
+
+# obilet check-in and check-out times for every hotel Rotelio imports (hotels/hotel_rules.py),
+# written to obilet/hotel_rules.csv in the private data repository. Hotel facts, not prices:
+# run by hand until the file is complete; each run continues where the last one stopped.
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "max hotels in this run"
+        default: "900"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hotel-collect
+  cancel-in-progress: false
+
+jobs:
+  rules:
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      HOTEL_DATA_REPOSITORY: ${{ vars.HOTEL_DATA_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check out the private data repository
+        env:
+          HOTEL_DATA_TOKEN: ${{ secrets.HOTEL_DATA_TOKEN }}
+        run: |
+          test -n "$HOTEL_DATA_REPOSITORY" && test -n "$HOTEL_DATA_TOKEN" || { echo "::error::data repository settings missing"; exit 1; }
+          git clone -q --depth 1 "https://x-access-token:${HOTEL_DATA_TOKEN}@github.com/${HOTEL_DATA_REPOSITORY}.git" "$RUNNER_TEMP/data"
+      - name: Install
+        working-directory: hotels
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Offline tests
+        working-directory: hotels
+        run: python -m unittest discover -s tests
+      - name: Read check-in and check-out times
+        id: rules
+        working-directory: hotels
+        run: |
+          set +e
+          python hotel_rules.py --data "$RUNNER_TEMP/data" --budget "${{ github.event.inputs.budget || '900' }}"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Commit to the private data repository
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898978+github-actions[bot]@users.noreply.github.com"
+          git add obilet/hotel_rules.csv
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -q -m "obilet hotel times $(TZ=Europe/Istanbul date +%F) (run ${{ github.run_id }}, exit ${{ steps.rules.outputs.code }})"
+          git push -q origin HEAD || { git pull -q --rebase && git push -q origin HEAD; }
