@@ -139,7 +139,21 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--regions", default="antalya,erzurum,nevsehir")
     ap.add_argument("--hotels", type=int, default=3)
+    ap.add_argument("--url", default="", help="probe only this hotel detail page")
     args = ap.parse_args(argv)
+    if args.url:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_context(locale="tr-TR", timezone_id="Europe/Istanbul").new_page()
+            report = dict(probed_at=datetime.now(TZ).isoformat(timespec="seconds"),
+                          details=[probe_detail(page, args.url)])
+            browser.close()
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        path = out / f"times_probe_url_{datetime.now(TZ):%Y%m%d_%H%M}.json"
+        path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"wrote {path}")
+        return
     cfg = obilet.load_config()
     wanted = args.regions.split(",")
     regions = [r for r in cfg["regions"] if r["region_id"] in wanted]

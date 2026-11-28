@@ -13,6 +13,9 @@ on:
       hotels:
         description: "detail pages per region"
         default: "3"
+      url:
+        description: "probe only this hotel detail page (optional)"
+        default: ""
 
 permissions:
   contents: read
@@ -48,7 +51,7 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Probe
         working-directory: hotels
-        run: python obilet_times_probe.py --out "$RUNNER_TEMP/data/probes" --regions "${{ github.event.inputs.regions }}" --hotels "${{ github.event.inputs.hotels }}"
+        run: python obilet_times_probe.py --out "$RUNNER_TEMP/data/probes" --regions "${{ github.event.inputs.regions }}" --hotels "${{ github.event.inputs.hotels }}" --url "${{ github.event.inputs.url }}"
       - name: Commit the summary
         run: |
           cd "$RUNNER_TEMP/data"
