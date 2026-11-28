@@ -1,0 +1,35 @@
+name: airport-probe
+
+# One-off check for Rotelio N11 (#55): which airport points reach the road network on the
+# OSRM service Rotelio uses. Commits a small JSON summary to the private data repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HOTEL_DATA_REPOSITORY: ${{ vars.HOTEL_DATA_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out the private data repository
+        env:
+          HOTEL_DATA_TOKEN: ${{ secrets.HOTEL_DATA_TOKEN }}
+        run: git clone -q --depth 1 "https://x-access-token:${HOTEL_DATA_TOKEN}@github.com/${HOTEL_DATA_REPOSITORY}.git" "$RUNNER_TEMP/data"
+      - name: Probe
+        run: |
+          mkdir -p "$RUNNER_TEMP/data/probes"
+          python3 tools/airport_probe.py "$RUNNER_TEMP/data/probes/airport_probe_$(TZ=Europe/Istanbul date +%Y%m%d_%H%M).json"
+      - name: Commit the summary
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898978+github-actions[bot]@users.noreply.github.com"
+          git add probes && git commit -q -m "airport probe (run ${{ github.run_id }})" && git push -q origin HEAD
