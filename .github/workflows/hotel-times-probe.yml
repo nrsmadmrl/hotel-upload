@@ -1,0 +1,60 @@
+name: hotel-times-probe
+
+# One-off check for Rotelio N12 (#56): does obilet state hotels' check-in and check-out
+# times? Opens one results page per region and a few hotel detail pages, paced like the
+# collector, and commits only a small summary (time-related keys and text lines, no prices)
+# to the private data repository under probes/. Nothing is uploaded as an artifact here.
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: "region_ids, comma-separated"
+        default: "antalya,erzurum,nevsehir"
+      hotels:
+        description: "detail pages per region"
+        default: "3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hotel-collect
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HOTEL_DATA_REPOSITORY: ${{ vars.HOTEL_DATA_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check out the private data repository
+        env:
+          HOTEL_DATA_TOKEN: ${{ secrets.HOTEL_DATA_TOKEN }}
+        run: |
+          test -n "$HOTEL_DATA_REPOSITORY" && test -n "$HOTEL_DATA_TOKEN" || { echo "::error::data repository settings missing"; exit 1; }
+          git clone -q --depth 1 "https://x-access-token:${HOTEL_DATA_TOKEN}@github.com/${HOTEL_DATA_REPOSITORY}.git" "$RUNNER_TEMP/data"
+      - name: Install
+        working-directory: hotels
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Probe
+        working-directory: hotels
+        run: python obilet_times_probe.py --out "$RUNNER_TEMP/data/probes" --regions "${{ github.event.inputs.regions }}" --hotels "${{ github.event.inputs.hotels }}"
+      - name: Commit the summary
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898978+github-actions[bot]@users.noreply.github.com"
+          git add probes
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -q -m "obilet hotel times probe (run ${{ github.run_id }})"
+          git push -q origin HEAD || { git pull -q --rebase && git push -q origin HEAD; }
